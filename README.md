@@ -32,7 +32,7 @@
 
 | Автоматический тикет в GitHub Issues | Еженедельный дайджест в Telegram |
 | :---: | :---: |
-| ![GitHub Issue](assets/github_issue.jpg) | ![Telegram Digest](assets/telegram_digest.jpeg) |
+| ![GitHub Issue](assets/github_issue.jpeg) | ![Telegram Digest](assets/telegram_digest.jpg) |
 
 ## Стек и структура репозитория
 

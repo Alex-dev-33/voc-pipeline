@@ -10,7 +10,7 @@
 2. **`WF2 — Weekly VoC Digest`** (`workflows/wf2_weekly_digest.json`) — раз в неделю собирает через SQL статистику за последние 7 дней (воронка обработки, топ открытых проблем со ссылками на тикеты, распределение по категориям и проблемным версиям приложения), просит Gemini написать краткий вывод по цифрам и отправляет сводку в Telegram.
 3. **`WF3 — Error Handler`** (`workflows/wf3_error_handler.json`) — системный обработчик сбоев на базе `Error Trigger`, привязанный к WF1 и WF2. При падении любой ноды пишет детали ошибки в таблицу `pipeline_logs` и отправляет уведомление в Telegram.
 
-![Архитектура WF1](assets/wf1_architecture.png)
+![Архитектура WF1](assets/wf1_architecture.jpeg)
 
 ## Ключевые инженерные решения
 
@@ -32,7 +32,7 @@
 
 | Автоматический тикет в GitHub Issues | Еженедельный дайджест в Telegram |
 | :---: | :---: |
-| ![GitHub Issue](assets/github_issue.png) | ![Telegram Digest](assets/telegram_digest.png) |
+| ![GitHub Issue](assets/github_issue.jpg) | ![Telegram Digest](assets/telegram_digest.jpeg) |
 
 ## Стек и структура репозитория
 

@@ -30,10 +30,13 @@
   * `[P2]` Сложный интерфейс приложения и высокие цены билетов — 2 упоминания
   * `[P1]` Скрытые комиссии и платная услуга сопровождения заказа в чеке — 1 упоминание
 
-| Автоматический тикет в GitHub Issues | Еженедельный дайджест в Telegram |
-| :---: | :---: |
-| ![GitHub Issue](assets/github_issue.jpeg) | ![Telegram Digest](assets/telegram_digest.jpg) |
+### Пример автоматического тикета в GitHub Issues
 
+![GitHub Issue](assets/github_issue.jpeg)
+
+### Пример еженедельного дайджеста в Telegram
+
+<img src="assets/telegram_digest.jpg" alt="Telegram Digest" width="480">
 ## Стек и структура репозитория
 
 * **Оркестрация:** n8n

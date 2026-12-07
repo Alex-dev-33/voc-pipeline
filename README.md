@@ -37,6 +37,7 @@
 ### Пример еженедельного дайджеста в Telegram
 
 <img src="assets/telegram_digest.jpg" alt="Telegram Digest" width="480">
+
 ## Стек и структура репозитория
 
 * **Оркестрация:** n8n

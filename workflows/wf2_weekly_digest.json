@@ -1,0 +1,178 @@
+{
+  "name": "WF2 - Weekly VoC Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9613ebf6-1bfd-4f61-a4b0-d440bc66fa9b",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH period_reviews AS (\n  SELECT * FROM raw_reviews\n  WHERE created_at >= NOW() - INTERVAL '7 days'\n),\nfunnel AS (\n  SELECT\n    COUNT(*)::int AS total_reviews,\n    COUNT(*) FILTER (WHERE status = 'filtered_out')::int AS filtered_out,\n    COUNT(*) FILTER (WHERE status = 'processed')::int AS processed,\n    COUNT(*) FILTER (WHERE status = 'needs_review')::int AS needs_review,\n    ROUND(AVG(rating)::numeric, 2) AS avg_rating\n  FROM period_reviews\n),\ncategories AS (\n  SELECT COALESCE(json_agg(t), '[]'::json) AS data\n  FROM (\n    SELECT l.category, COUNT(*)::int AS cnt\n    FROM review_issue_links l\n    JOIN period_reviews r ON r.review_id = l.review_id\n    GROUP BY l.category\n    ORDER BY cnt DESC\n  ) t\n),\ntop_issues AS (\n  SELECT COALESCE(json_agg(t), '[]'::json) AS data\n  FROM (\n    SELECT id, title, category, severity, mentions_count, tracker_issue_url\n    FROM issues\n    WHERE status = 'open'\n      AND last_seen_at >= NOW() - INTERVAL '7 days'\n    ORDER BY mentions_count DESC, severity ASC\n    LIMIT 5\n  ) t\n),\ntop_versions AS (\n  SELECT COALESCE(json_agg(t), '[]'::json) AS data\n  FROM (\n    SELECT COALESCE(r.app_version, 'не указана') AS version, COUNT(*)::int AS bug_reports\n    FROM period_reviews r\n    JOIN review_issue_links l ON l.review_id = r.review_id\n    WHERE l.category IN ('bug_performance', 'pricing_transparency', 'ux_product')\n    GROUP BY 1\n    ORDER BY bug_reports DESC\n    LIMIT 3\n  ) t\n)\nSELECT json_build_object(\n  'funnel', (SELECT row_to_json(funnel) FROM funnel),\n  'categories', (SELECT data FROM categories),\n  'top_issues', (SELECT data FROM top_issues),\n  'top_versions', (SELECT data FROM top_versions)\n) AS digest_data;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "0901cc54-6c49-4db2-8d46-50c2579a0fe3",
+      "name": "Get Weekly Metrics",
+      "credentials": {
+        "postgres": {
+          "id": "LVGRaW7US7C3kGgG",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n{\n  contents: [{\n    parts: [{\n      text: `Ты продуктовый аналитик Aviasales. Напиши короткий вывод (3-4 предложения, без маркдауна и списков, обычным текстом) для еженедельного дайджеста по отзывам Google Play на основе этих данных. Не выдумывай цифры, опирайся только на JSON:\\n\\n${JSON.stringify($json.digest_data)}`\n    }]\n  }],\n  generationConfig: {\n    temperature: 0.2\n  }\n}\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "0954859c-d58f-43ff-9f1e-31afaf2b9ea3",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "sxQOSZOo8zFgd2er",
+          "name": "Gemini API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Get Weekly Metrics').first().json.digest_data;\nconst summary = $input.first().json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'Нет вывода.';\n\nconst esc = (s) => String(s ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst f = data.funnel || {};\nconst noisePct = f.total_reviews ? Math.round((f.filtered_out / f.total_reviews) * 100) : 0;\n\nconst issuesBlock = (data.top_issues || []).length\n  ? data.top_issues.map((item, idx) => {\n      const title = esc(item.title);\n      const link = item.tracker_issue_url\n        ? `<a href=\"${item.tracker_issue_url}\">${title}</a>`\n        : title;\n      return `${idx + 1}. <b>[${esc(item.severity)}]</b> ${link} — <b>${item.mentions_count} уп.</b>`;\n    }).join('\\n')\n  : 'Новых открытых проблем за неделю нет.';\n\nconst catsBlock = (data.categories || []).length\n  ? data.categories.map(c => `• <code>${esc(c.category)}</code>: ${c.cnt}`).join('\\n')\n  : 'Нет данных';\n\nconst versionsBlock = (data.top_versions || []).length\n  ? data.top_versions.map(v => `• ${esc(v.version)}: ${v.bug_reports}`).join('\\n')\n  : 'Нет данных';\n\nconst message = [\n  `📊 <b>VoC-дайджест Aviasales (7 дней)</b>`,\n  ``,\n  `<b>Воронка:</b>`,\n  `• Всего отзывов: <b>${f.total_reviews || 0}</b> (средний рейтинг: <b>${f.avg_rating || '-'}</b>)`,\n  `• Отсеяно шума до LLM: <b>${f.filtered_out || 0}</b> (${noisePct}%)`,\n  `• Обработано моделью: <b>${f.processed || 0}</b> | На ручной разбор: <b>${f.needs_review || 0}</b>`,\n  ``,\n  `<b>Топ открытых проблем:</b>`,\n  issuesBlock,\n  ``,\n  `<b>Распределение по категориям:</b>`,\n  catsBlock,\n  ``,\n  `<b>Версии с наибольшим числом жалоб:</b>`,\n  versionsBlock,\n  ``,\n  `<b>Вывод:</b>`,\n  esc(summary)\n].join('\\n');\n\nreturn [{ json: { message } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "7a743550-8ee8-414f-8a98-3c02a99a5259",
+      "name": "Format Telegram Digest"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "e379e729-f3ae-48ad-ac5b-fa2ce5c6fa31",
+      "name": "Send Weekly Digest",
+      "webhookId": "86a4c95b-ea7e-4471-8ad3-e95668e0d1a8",
+      "credentials": {
+        "telegramApi": {
+          "id": "4YDSlRumOWau2JHH",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Weekly Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Weekly Metrics": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Telegram Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Weekly Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "xWlDvsg0qkMR4tVm",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "7d569ce4-d62d-485c-b7df-0b4cf92b8e4b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5f2d505db08c9054952af18356933a373ec6bc528b7bba9e5b6550f0395f1ce4"
+  },
+  "nodeGroups": [],
+  "id": "f7LnYolve7HUcRD7",
+  "tags": []
+}

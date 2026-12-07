@@ -1,0 +1,102 @@
+{
+  "name": "WF3 - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c02583a8-56fd-4dff-907a-4e1e0680f366",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO pipeline_logs (workflow_name, execution_id, level, node_name, message, meta)\nVALUES ($1, $2, $3, $4, $5, $6::jsonb);",
+        "options": {
+          "queryReplacement": "={{\n[\n  $json.workflow?.name || 'unknown',\n  $json.execution?.id || 'manual_test',\n  'error',\n  $json.execution?.lastNodeExecuted || 'unknown',\n  $json.execution?.error?.message || 'Unknown error',\n  JSON.stringify({\n    workflow_id: $json.workflow?.id || null,\n    execution_url: $json.execution?.url || null\n  })\n]\n}}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "2e6decdf-ab60-4381-ac59-00d16fe3cfa1",
+      "name": "Log Error to DB",
+      "credentials": {
+        "postgres": {
+          "id": "LVGRaW7US7C3kGgG",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🔥 Сбой в пайплайне VoC  Воркфлоу: {{ $('Error Trigger').item.json.workflow.name }} Нода: {{ $('Error Trigger').item.json.execution.lastNodeExecuted || 'неизвестно' }} Ошибка: {{ $('Error Trigger').item.json.execution.error.message || 'нет описания' }} Execution ID: {{ $('Error Trigger').item.json.execution.id }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        0
+      ],
+      "id": "fff11677-c14c-4726-8aa9-9f9d08a4f53d",
+      "name": "Send Error Alert",
+      "webhookId": "31807789-6334-41cb-a469-460607afd8ef",
+      "credentials": {
+        "telegramApi": {
+          "id": "4YDSlRumOWau2JHH",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log Error to DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Error to DB": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "715f53b4-0225-4bda-a89a-6b5055abf3c0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5f2d505db08c9054952af18356933a373ec6bc528b7bba9e5b6550f0395f1ce4"
+  },
+  "nodeGroups": [],
+  "id": "xWlDvsg0qkMR4tVm",
+  "tags": []
+}
